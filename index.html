@@ -5,6 +5,23 @@
 <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#72eadc">
 <title>うんちのくにで どらやきダッシュ！</title>
+<meta name="description" content="どらやきを集めて、ジャンプ！ 空飛ぶうんちに乗って、金の輪をくぐろう。王冠をかぶってゴールすると、ボーナスステージが待ってるよ！">
+<link rel="canonical" href="https://unchi.toming.app/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:url" content="https://unchi.toming.app/">
+<meta property="og:title" content="うんちのくにで どらやきダッシュ！">
+<meta property="og:description" content="どらやきを集めて、ジャンプ！ 空飛ぶうんちに乗って、金の輪をくぐろう。王冠をかぶってゴールすると、ボーナスステージが待ってるよ！">
+<meta property="og:image" content="https://unchi.toming.app/ogp.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="どらやきに手を伸ばしてジャンプする女の子と、羽の生えたうんちに乗って金の輪をくぐる女の子">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="うんちのくにで どらやきダッシュ！">
+<meta name="twitter:description" content="どらやきを集めて、ジャンプ！ 空飛ぶうんちに乗って、金の輪をくぐろう。王冠をかぶってゴールすると、ボーナスステージが待ってるよ！">
+<meta name="twitter:image" content="https://unchi.toming.app/ogp.jpg">
+<meta name="twitter:image:alt" content="どらやきに手を伸ばしてジャンプする女の子と、羽の生えたうんちに乗って金の輪をくぐる女の子">
 <style>
 /*
 Copyright 2016 The Rounded M+ Project Authors. MPLUSRounded1c-Light.ttf: Copyright 2016 The Rounded M+ Project Authors. MPLUSRounded1c-Regular.ttf: Copyright 2016 The Rounded M+ Project Authors. MPLUSRounded1c-Medium.ttf: Copyright 2016 The Rounded M+ Project Authors. MPLUSRounded1c-Bold.ttf: Copyright 2016 The Rounded M+ Project Authors. MPLUSRounded1c-ExtraBold.ttf: Copyright 2016 The Rounded M+ Project Authors. MPLUSRounded1c-Black.ttf: Copyright 2016 The Rounded M+ Project Authors.
@@ -1723,7 +1740,7 @@ function drawPalace(){
 }
 
 // Forward flight. A route point is an arrival time in seconds and a position
-// on the player's flight plane. Projection is independent of the hit tests.
+// on the player's flight plane. The pilot and the ring share a projection.
 const jetEnd=30,jetBow=1.84;
 const jetKeys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'];
 const jetRoute=[
@@ -1740,11 +1757,12 @@ function jetArt(){
 function takeOff(){
  const j=run.jet={x:0,y:0,tx:0,ty:0,vx:0,vy:0,keys:new Set(),pointer:null,
   objects:[],shots:[],rings:0,bubbles:0,targets:0,streak:0,boost:-3,fire:-3,
-  event:-3,eventText:'',arrived:false,meters:0};
+  event:-3,eventText:'',arrived:false,meters:0,guide:null};
  jetRoute.forEach(([at,x,y],i)=>{
-  j.objects.push({at,x,y,type:'gate'});
+  const gate={at,x,y,type:'gate',locked:false};
+  j.objects.push(gate);
   // Groups of golden treats trace the entrance of each hoop.
-  for(let n=0;n<3;n++)j.objects.push({at:at-1.01+n*.318,x,y:y+.07*sin(n*1.6),type:'cake'});
+  for(let n=0;n<3;n++)j.objects.push({at:at-1.01+n*.318,x,y:y+.07*sin(n*1.6),type:'cake',gate});
   if(i>0&&i<jetRoute.length-1){
    j.objects.push({at:at-.21,x,y,type:'orb'});j.targets++;
   }
@@ -1764,7 +1782,23 @@ function jetLayout(j){
 function jetPoint(l,o,t){
  const depth=o.at-t;
  const k=.745/max(.075,.745+depth);
+ if(o.type==='gate'){
+  // Keep the opening around the pilot while the rim passes the camera.
+  // Extrapolating its horizontal offset past the plane made side hoops
+  // fly away from the pilot, even on a perfectly centred pass.
+  const f=o.locked?mix(min(1,k),1,smooth((.66-depth)/.66)):k;
+  return {x:mix(l.vx,l.cx+o.x*l.dx,f),y:mix(l.vy,l.cy+o.y*l.dy+l.s*.244,f),k};
+ }
  return {x:mix(l.vx,l.cx+o.x*l.dx,k),y:mix(l.vy,l.cy+o.y*l.dy,k),k};
+}
+function guideThrough(j,gate){
+ if(gate.locked||gate.hit||gate.missed)return;
+ gate.locked=true;gate.lockedAt=run.t;j.guide=gate;
+}
+function atOpening(j,o,t){
+ const l=jetLayout(j),p=jetPoint(l,o,t);
+ const x=l.cx+l.dx*j.x,y=l.cy+l.dy*j.y+l.s*.244;
+ return Math.hypot(p.x-x,p.y-y)<=l.rad*min(1,p.k)*.96;
 }
 function aimJet(e){
  const j=run.jet;
@@ -1775,7 +1809,7 @@ function aimJet(e){
  // Touching the projected opening aims for its actual position at arrival.
  let near=Infinity;
  for(const o of j.objects){
-  if(o.type!=='gate'||o.hit||o.at-run.t>2.31||o.at<run.t-.06)continue;
+  if(o.type!=='gate'||o.hit||o.at-run.t>3.2||o.at<run.t-.15)continue;
   const a=jetPoint(l,o,run.t),d=Math.hypot(a.x-x,a.y-y);
   if(d<max(a.k*l.rad*.96,l.s*.5)&&d<near){near=d;j.tx=o.x;j.ty=o.y}
  }
@@ -1795,6 +1829,7 @@ function jetFire(manual){
  fx('plop',1.53);
 }
 function jetCatch(j,o){
+ if(o.hit)return;
  const r=run,l=jetLayout(j),t=r.t,p=jetPoint(l,o,t);
  o.hit=true;
  const hoop=o.type==='gate',orb=o.type==='orb';
@@ -1802,11 +1837,15 @@ function jetCatch(j,o){
  r.score+=n;updateCount(true);
  if(hoop){
   j.rings++;j.streak++;j.boost=t;
-  j.eventText=j.streak>1?j.streak+' れんぞく！ ＋10':'わっか！ ＋10';
+  j.eventText=j.streak>1?j.streak+' れんぞく！ ＋10':'くぐった！ ＋10';
   j.event=t;fx('boing',1.32);fx('ding',1.58);
  }else if(orb){
   j.bubbles++;j.event=t;j.eventText='ほし ヒット！ ＋5';fx('pop',1.22);
- }else fx('ding',1.13+(r.score%4)*.067);
+ }else{
+  // Any cake in a trail secures exactly its own hoop, including a quick
+  // turn toward the next trail immediately after collecting the last cake.
+  guideThrough(j,o.gate);fx('ding',1.13+(r.score%4)*.067);
+ }
  if(!reducedMotion.matches){
   const x=hoop?l.cx+j.x*l.dx:p.x,y=hoop?l.cy+j.y*l.dy:p.y;
   spray(x,y,hoop?16:orb?15:5,orb?1:0);
@@ -1830,9 +1869,18 @@ function jetStep(dt){
   if(dy)j.ty=clamp(j.ty+dy*dt*2.92,-1,1);
  }
  // A damped chase keeps taps, continuous drag and held keys on the same curve.
- const w=j.arrived?7:17;
- j.vx+=((j.tx-j.x)*w*w-2*w*j.vx)*dt;j.x=clamp(j.x+j.vx*dt,-1,1);
- j.vy+=((j.ty-j.y)*w*w-2*w*j.vy)*dt;j.y=clamp(j.y+j.vy*dt,-1,1);
+ let x=j.tx,y=j.ty;
+ const guide=j.guide;
+ // Hold the line through the opening, buffering the next steering input.
+ if(guide){
+  const left=guide.at-t;
+  const strength=smooth((t-guide.lockedAt)/.105)*(.76+.24*smooth((.75-left)/.36))*smooth((left+.22)/.135);
+  x=mix(x,guide.x,strength);y=mix(y,guide.y,strength);
+  if(left<-.22)j.guide=null;
+ }
+ const w=j.arrived?7:guide?20:17;
+ j.vx+=((x-j.x)*w*w-2*w*j.vx)*dt;j.x=clamp(j.x+j.vx*dt,-1,1);
+ j.vy+=((y-j.y)*w*w-2*w*j.vy)*dt;j.y=clamp(j.y+j.vy*dt,-1,1);
  j.meters+=dt*(j.arrived?1-smooth((t-jetEnd)/1.33):1+.74*(1-smooth((t-j.boost)/.76))+.31*smooth((t-17)/4));
  if(j.arrived)return;
  jetFire(false);
@@ -1846,10 +1894,16 @@ function jetStep(dt){
  for(const o of j.objects){
   if(o.hit||o.missed||o.type==='orb')continue;
   const left=o.at-t;
-  if(left>.115)continue;
-  if(left<-.128){o.missed=true;if(o.type==='gate')j.streak=0;continue}
   const dist=Math.hypot((j.x-o.x)*1.12,(j.y-o.y)*.85);
-  if(o.type==='cake'?dist<.45:left<.035&&dist<.5)jetCatch(j,o);
+  if(o.type==='cake'){
+   if(left<-.128)o.missed=true;
+   else if(left<=.115&&dist<.45)jetCatch(j,o);
+   continue;
+  }
+  if(left>.45)continue;
+  if(left<-.2){o.missed=true;j.streak=0;continue}
+  if(!o.locked&&(dist<.5||atOpening(j,o,t)))guideThrough(j,o);
+  if(o.locked&&left<=0)jetCatch(j,o);
  }
 }
 function jetHUD(){
@@ -1859,7 +1913,8 @@ function jetHUD(){
  const count=j.rings+' / '+jetRoute.length;
  if($('gateCount').textContent!==count)$('gateCount').textContent=count;
  const guide=t>5&&t<9?'ほしの ふうせんを ねらおう！':
-  t<5?(keyboardNav?'やじるしキーで わっかを くぐろう！':'ゆびで うごいて わっかを くぐろう！'):
+  t<2?(keyboardNav?'やじるしキーで とぼう！':'ゆびで うごいて とぼう！'):
+  t<5?'どらやきを とると わっかへ！':
   t>18&&t<20.5?'スピード アップ！':'';
  show('skyGuide',!!guide);
  if($('skyGuide').textContent!==guide)$('skyGuide').textContent=guide;
@@ -1937,7 +1992,7 @@ function jetHoop(l,o,p,t){
  if(r>W*2.3)return;
  ctx.save();ctx.translate(p.x,p.y);
  const color=ctx.createLinearGradient(0,-r,0,r);
- const lit=o.hit||o.at-t<.92&&Math.hypot(run.jet.x-o.x,run.jet.y-o.y)<.45;
+ const lit=o.locked;
  const palette=lit?['#faffdb','#6effec','#0cc999','#f9ff81','#3cffe4']:['#fffcea','#ffe24a','#ff8b11','#ffda24','#ffb21e'];
  palette.forEach((s,i)=>color.addColorStop(i*.25,s));
  const rim=(w,c,y=0)=>{
